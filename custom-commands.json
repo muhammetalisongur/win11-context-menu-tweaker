@@ -1,0 +1,16 @@
+[
+  {
+    "name": "GitStatusHere",
+    "label": "git status here",
+    "icon": "cmd.exe",
+    "command": "powershell -NoExit -Command \"Set-Location -LiteralPath '{P}'; git status\"",
+    "targets": ["bg", "dir"]
+  },
+  {
+    "name": "CopyPathNoQuotes",
+    "label": "Copy path (no quotes)",
+    "icon": "imageres.dll,-5302",
+    "command": "powershell -NoProfile -WindowStyle Hidden -Command \"Set-Clipboard -Value '{P}'\"",
+    "targets": ["file", "dir"]
+  }
+]

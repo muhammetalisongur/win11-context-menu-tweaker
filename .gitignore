@@ -1,0 +1,12 @@
+# Logs
+*.log
+
+# Generated backups / exports (timestamped, machine-specific)
+backup_*/
+export_*.reg
+
+# OS / editor cruft
+Thumbs.db
+desktop.ini
+.vs/
+.vscode/
