@@ -500,6 +500,41 @@ function Show-PinEntries {
     Write-Host "Pin entries restored. Explorer restarted." -ForegroundColor Green
 }
 
+# ---- Classic Windows Photo Viewer -- re-enable per-user (no admin) ----
+#  Win10/11 hide the classic Photo Viewer, but PhotoViewer.dll is still present.
+#  We (1) register Applications\photoviewer.dll so it appears in "Open with",
+#  and (2) add an "Open with Photo Viewer" entry for image files -- a direct
+#  launch that works regardless of the protected default-association (UserChoice)
+#  mechanism. Paths are resolved literally (Set-Key writes REG_SZ, which does not
+#  expand %ProgramFiles%-style tokens).
+$PhotoViewerApp   = 'Software\Classes\Applications\photoviewer.dll'
+$PhotoViewerEntry = 'Software\Classes\*\shell\OpenWithPhotoViewer'
+
+function Enable-PhotoViewer {
+    $dll = Join-Path $pf 'Windows Photo Viewer\PhotoViewer.dll'
+    if (-not (Test-Path -LiteralPath $dll)) { Write-Warning "PhotoViewer.dll not found ($dll) -- this Windows build doesn't ship it."; return }
+    $cmd = "$env:SystemRoot\System32\rundll32.exe `"$dll`", ImageView_Fullscreen %1"
+
+    # 1) make it selectable in the "Open with" list
+    Set-Key "$PhotoViewerApp\shell\open\command" @{ '' = $cmd }
+    Set-Key "$PhotoViewerApp\shell\open\DropTarget" @{ 'Clsid' = '{FFE2A43C-56B9-4bf5-9A79-CC6D4285608A}' }
+    Track-Entry $PhotoViewerApp
+
+    # 2) "Open with Photo Viewer" right-click entry -- image files only
+    $imgExt  = '.jpg','.jpeg','.jpe','.jfif','.png','.gif','.bmp','.dib','.tif','.tiff','.ico','.wdp'
+    $applies = ($imgExt | ForEach-Object { "System.FileExtension:`"$_`"" }) -join ' OR '
+    Set-Key $PhotoViewerEntry @{ '' = 'Open with Photo Viewer'; 'Icon' = $dll; 'AppliesTo' = $applies }
+    Set-Key "$PhotoViewerEntry\command" @{ '' = $cmd }
+    Track-Entry $PhotoViewerEntry
+
+    Write-Host "Windows Photo Viewer enabled (Open With + image right-click entry)." -ForegroundColor Green
+    Write-Host "To make it the DEFAULT: right-click an image -> Open with -> Choose another app -> Windows Photo Viewer -> Always." -ForegroundColor DarkGray
+}
+function Disable-PhotoViewer {
+    foreach ($p in $PhotoViewerApp, $PhotoViewerEntry) { Remove-Key $p; Untrack-Entry $p }
+    Write-Host "Windows Photo Viewer entries removed." -ForegroundColor Green
+}
+
 # ---- official Visual Studio (HKLM, needs admin) ----
 function Remove-OfficialVisualStudio {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -685,6 +720,10 @@ function Show-Menu {
         Write-Host "28. Hide 'Pin to Quick access' + 'Pin to Start'"
         Write-Host "29. Restore native pin entries"
         Write-Host ""
+        Write-Host "--- PHOTO VIEWER ---"
+        Write-Host "30. Enable classic Windows Photo Viewer"
+        Write-Host "31. Remove Windows Photo Viewer"
+        Write-Host ""
         Write-Host "--- MENU STYLE ---"
         Write-Host "22. Enable Classic (Win10)"
         Write-Host "23. Restore Modern (Win11)"
@@ -735,6 +774,8 @@ function Show-Menu {
             '23' { Disable-ClassicMenu; Wait-Key }
             '28' { Hide-PinEntries; Wait-Key }
             '29' { Show-PinEntries; Wait-Key }
+            '30' { Enable-PhotoViewer;  Wait-Key }
+            '31' { Disable-PhotoViewer; Wait-Key }
             '24' { $p = Read-Host 'Preset file (default presets.json)'; if (-not $p) { $p = Join-Path $PSScriptRoot 'presets.json' }; $n = Read-Host 'Preset name (blank=first)'; Apply-Preset -Path $p -Name $n; Wait-Key }
             '25' { Export-Setup; Wait-Key }
             '26' { $p = Read-Host 'Path to .reg'; Import-Setup -Path $p; Wait-Key }

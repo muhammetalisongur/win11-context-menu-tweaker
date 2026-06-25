@@ -29,6 +29,9 @@ install **manifest**, so removal is exact and leaves **no orphans**.
 - **Custom commands** — define any entry in `custom-commands.json` (no script editing).
 - **Hide native pins** — remove **Pin to Quick access** and **Pin to Start** from the
   context menu (per-user, no admin; fully reversible). Menu options **28** / **29**.
+- **Classic Windows Photo Viewer** — re-enable the hidden legacy Photo Viewer:
+  adds it to **Open with** and an **Open with Photo Viewer** entry for image files
+  (per-user, no admin). Menu options **30** / **31**.
 - **Classic ⇄ Modern menu toggle** (Windows 10 / Windows 11 style).
 - **Install manifest + Uninstall-All** — removes exactly what this tool created.
 - **JSON presets**, **Export/Import** (`.reg`), **Backup**, **Dry-run**, and **logging**.
