@@ -70,6 +70,11 @@ $PathToken    = @{ bg = '%V'; dir = '%1'; drive = '%1'; file = '%1' }
 $ManifestKey  = 'Software\ContextManager\Installed'
 $ClassicClsid = 'Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'
 
+# Native "Pin to ..." entries (removed per-user, no admin):
+$PinHomeKey      = 'Software\Classes\Folder\shell\pintohome'                       # "Pin to Quick access" verb
+$PinStartClsid   = '{470C0EBD-5D73-4d58-9CED-E91E22E23282}'                        # "Pin to Start" verb handler
+$ShellExtBlocked = 'Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked'
+
 # =====================================================================
 #  CORE HELPERS  (logging + dry-run aware)
 # =====================================================================
@@ -97,6 +102,16 @@ function Remove-Key {
     param([string]$Path)
     if ($script:DryRun) { Write-Host "  [dry-run] DELETE $Path" -ForegroundColor DarkGray; Write-Log "DRYRUN DELETE $Path"; return }
     try { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($Path, $false); Write-Log "DELETE $Path" } catch {}
+}
+
+function Remove-Value {
+    # Delete a single named value (NOT the whole key) -- for shared keys like the
+    # Shell Extensions "Blocked" list, where deleting the subtree would clobber
+    # entries this tool never created.
+    param([string]$Path, [string]$Name)
+    if ($script:DryRun) { Write-Host "  [dry-run] DELVAL $Path :: $Name" -ForegroundColor DarkGray; Write-Log "DRYRUN DELVAL $Path :: $Name"; return }
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Path, $true)
+    if ($k) { try { $k.DeleteValue($Name, $false) } catch {}; $k.Dispose(); Write-Log "DELVAL $Path :: $Name" }
 }
 
 function Test-Key {
@@ -461,6 +476,30 @@ function Add-CopyPath {
 }
 function Remove-CopyPath { Remove-AppEntry -Name 'CopyAsPath' }
 
+# ---- Hide native "Pin to Quick access" / "Pin to Start" (per-user, no admin) ----
+#  * Pin to Quick access -> override the 'pintohome' verb with ProgrammaticAccessOnly
+#    (hides it from the menu but it stays callable by APIs -> safe, fully reversible).
+#  * Pin to Start         -> block its verb-handler CLSID via the per-user Shell
+#    Extensions "Blocked" list (a single VALUE inside a shared key).
+#  Explorer caches the context menu, so we restart it.
+function Hide-PinEntries {
+    param([bool]$QuickAccess = $true, [bool]$Start = $true)
+    if (-not ($QuickAccess -or $Start)) { Write-Warning "Nothing selected to hide."; return }
+    $done = @()
+    if ($QuickAccess) { Set-Key $PinHomeKey @{ 'ProgrammaticAccessOnly' = '' }; Track-Entry $PinHomeKey; $done += 'Pin to Quick access' }
+    if ($Start)       { Set-Key $ShellExtBlocked @{ $PinStartClsid = $PinStartClsid };                   $done += 'Pin to Start' }
+    Restart-Explorer
+    Write-Host ("Hidden: {0}. Explorer restarted." -f ($done -join ', ')) -ForegroundColor Green
+}
+function Show-PinEntries {
+    param([bool]$QuickAccess = $true, [bool]$Start = $true)
+    if (-not ($QuickAccess -or $Start)) { Write-Warning "Nothing selected to restore."; return }
+    if ($QuickAccess) { Remove-Key $PinHomeKey; Untrack-Entry $PinHomeKey }
+    if ($Start)       { Remove-Value $ShellExtBlocked $PinStartClsid }
+    Restart-Explorer
+    Write-Host "Pin entries restored. Explorer restarted." -ForegroundColor Green
+}
+
 # ---- official Visual Studio (HKLM, needs admin) ----
 function Remove-OfficialVisualStudio {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -496,6 +535,7 @@ function Uninstall-All {
     $items = Get-Installed
     if ($items.Count -eq 0) { Write-Host "Manifest empty -- nothing tracked to remove." -ForegroundColor Yellow }
     foreach ($p in $items) { Remove-Key $p; Untrack-Entry $p }
+    Remove-Value $ShellExtBlocked $PinStartClsid   # "Pin to Start" block lives in a shared key (not tracked)
     Remove-Key 'Software\ContextManager'
     if ($RestoreModernMenu) { Disable-ClassicMenu }
     Write-Host "Uninstall complete. Removed $($items.Count) tracked entr$(if($items.Count -eq 1){'y'}else{'ies'})." -ForegroundColor Green
@@ -558,6 +598,11 @@ function Apply-Preset {
         $icon = switch ($a.exe) { 'code' { $App.code } 'devenv' { $App.devenv } default { $a.icon } }
         if (-not $cmd) { Write-Warning "App '$($a.name)': command/exe unavailable -- skipped."; continue }
         Add-AppEntry -Name $a.name -Label $a.label -Icon $icon -Cmd $cmd -Targets $a.targets
+    }
+    if ($preset.hidePins) {
+        $qa = if ($null -ne $preset.hidePins.quickAccess) { [bool]$preset.hidePins.quickAccess } else { $true }
+        $st = if ($null -ne $preset.hidePins.start)       { [bool]$preset.hidePins.start }       else { $true }
+        Hide-PinEntries -QuickAccess $qa -Start $st
     }
     if ($null -ne $preset.classicMenu) {
         if ($preset.classicMenu) { Enable-ClassicMenu } else { Disable-ClassicMenu }
@@ -636,6 +681,10 @@ function Show-Menu {
         Write-Host "20. Apply custom commands (custom-commands.json)"
         Write-Host "21. Remove custom commands"
         Write-Host ""
+        Write-Host "--- NATIVE PINS ---"
+        Write-Host "28. Hide 'Pin to Quick access' + 'Pin to Start'"
+        Write-Host "29. Restore native pin entries"
+        Write-Host ""
         Write-Host "--- MENU STYLE ---"
         Write-Host "22. Enable Classic (Win10)"
         Write-Host "23. Restore Modern (Win11)"
@@ -684,6 +733,8 @@ function Show-Menu {
             '21' { Remove-CustomCommands; Wait-Key }
             '22' { Enable-ClassicMenu;  Wait-Key }
             '23' { Disable-ClassicMenu; Wait-Key }
+            '28' { Hide-PinEntries; Wait-Key }
+            '29' { Show-PinEntries; Wait-Key }
             '24' { $p = Read-Host 'Preset file (default presets.json)'; if (-not $p) { $p = Join-Path $PSScriptRoot 'presets.json' }; $n = Read-Host 'Preset name (blank=first)'; Apply-Preset -Path $p -Name $n; Wait-Key }
             '25' { Export-Setup; Wait-Key }
             '26' { $p = Read-Host 'Path to .reg'; Import-Setup -Path $p; Wait-Key }

@@ -27,6 +27,8 @@ install **manifest**, so removal is exact and leaves **no orphans**.
 - **Archive tools** — only if 7-Zip is installed (Windows 11 already does ZIP natively).
 - **New-file templates** — add `.md` / `.ps1` / `.json` to the right-click **New** submenu.
 - **Custom commands** — define any entry in `custom-commands.json` (no script editing).
+- **Hide native pins** — remove **Pin to Quick access** and **Pin to Start** from the
+  context menu (per-user, no admin; fully reversible). Menu options **28** / **29**.
 - **Classic ⇄ Modern menu toggle** (Windows 10 / Windows 11 style).
 - **Install manifest + Uninstall-All** — removes exactly what this tool created.
 - **JSON presets**, **Export/Import** (`.reg`), **Backup**, **Dry-run**, and **logging**.
