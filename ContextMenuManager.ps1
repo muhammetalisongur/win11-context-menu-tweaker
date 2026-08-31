@@ -464,9 +464,9 @@ function Remove-CustomCommands {
 
 # ---- relaunch this script elevated (for admin-only actions) ----
 function Restart-Elevated {
-    param([string[]]$ArgList)
+    param([string[]]$ArgList, [switch]$Wait)
     $a = @('-NoProfile','-ExecutionPolicy','Bypass','-File', ('"' + $PSCommandPath + '"')) + $ArgList
-    Start-Process powershell -Verb RunAs -ArgumentList $a
+    Start-Process powershell -Verb RunAs -ArgumentList $a -Wait:$Wait
 }
 
 # ---- Copy as path ----
@@ -536,18 +536,48 @@ function Disable-PhotoViewer {
 }
 
 # ---- official Visual Studio (HKLM, needs admin) ----
+$OfficialVsKeys = @(
+    'SOFTWARE\Classes\*\shell\AnyCode'
+    'SOFTWARE\Classes\Directory\shell\AnyCode'
+    'SOFTWARE\Classes\Directory\Background\shell\AnyCode')
+
+function Test-HklmKey {
+    param([string]$Path)
+    $k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($Path)
+    if ($k) { $k.Dispose(); return $true }
+    return $false
+}
+
 function Remove-OfficialVisualStudio {
+    $present = @($OfficialVsKeys | Where-Object { Test-HklmKey $_ })
+    if ($present.Count -eq 0) {
+        Write-Host "No official Visual Studio entries found in HKLM -- nothing to remove." -ForegroundColor Yellow
+        Write-Host "(A Visual Studio update/repair can re-create them later.)" -ForegroundColor DarkGray
+        return
+    }
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) {
         Write-Warning "Official VS entry is in HKLM (needs admin)."
-        if ((Read-Host 'Relaunch elevated now? (Y/N)') -match '^(y|Y)') { Restart-Elevated @('-Action','removeofficialvs') }
+        if ((Read-Host 'Relaunch elevated now? (Y/N)') -match '^(y|Y)') {
+            try { Restart-Elevated @('-Action','removeofficialvs') -Wait }
+            catch { Write-Warning "Elevation was cancelled -- nothing removed."; return }
+            $left = @($OfficialVsKeys | Where-Object { Test-HklmKey $_ })
+            if ($left.Count -gt 0) { Write-Warning ("Still present: " + (($left | ForEach-Object { "HKLM\$_" }) -join ', ')) }
+            else { Write-Host "Verified: official Visual Studio entries removed." -ForegroundColor Green }
+        }
         return
     }
-    foreach ($k in @(
-        'HKLM\SOFTWARE\Classes\*\shell\AnyCode'
-        'HKLM\SOFTWARE\Classes\Directory\shell\AnyCode'
-        'HKLM\SOFTWARE\Classes\Directory\Background\shell\AnyCode')) { reg delete $k /f 2>$null | Out-Null }
-    Write-Host "Official Visual Studio context entry removed (HKLM)." -ForegroundColor Green
+    $failed = @()
+    foreach ($p in $present) {
+        if ($script:DryRun) { Write-Host "  [dry-run] DELETE HKLM\$p" -ForegroundColor DarkGray; Write-Log "DRYRUN DELETE HKLM\$p"; continue }
+        reg delete "HKLM\$p" /f 2>$null | Out-Null
+        if (Test-HklmKey $p) { $failed += $p; Write-Warning "FAILED to delete HKLM\$p"; Write-Log "FAILED DELETE HKLM\$p" }
+        else { Write-Host "Deleted HKLM\$p" -ForegroundColor Green; Write-Log "DELETE HKLM\$p" }
+    }
+    if ($failed.Count -eq 0 -and -not $script:DryRun) {
+        Write-Host "Official Visual Studio context entries removed (HKLM)." -ForegroundColor Green
+        Write-Host "Note: a Visual Studio update/repair may re-create them." -ForegroundColor DarkGray
+    }
 }
 
 # =====================================================================
@@ -800,7 +830,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             'status'           { Show-Status }
             'backup'           { Backup-Registry }
             'export'           { Export-Setup }
-            'removeofficialvs' { Remove-OfficialVisualStudio }
+            'removeofficialvs' { Remove-OfficialVisualStudio; Wait-Key }
         }
     }
     else { Show-Menu }
