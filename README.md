@@ -87,6 +87,10 @@ Uninstall-All
   Explorer, which closes open folder windows.
 - Every change is written to `ContextMenuManager.log`.
 
+## Support
+
+If this tool is useful to you, you can [sponsor it](https://github.com/sponsors/muhammetalisongur).
+
 ## License
 
 [MIT](LICENSE)
