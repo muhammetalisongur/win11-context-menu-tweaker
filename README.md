@@ -1,10 +1,10 @@
-# win11-context-menu-tweaker
+# Windows 11 Context Menu Tweaker
 
-A per-user, data-driven **PowerShell** tool to add, remove, and manage Windows 11
-right-click (context menu) entries — **no administrator rights required**.
+Add, remove and hide entries of the Windows 11 right-click menu with one **PowerShell** script,
+without administrator rights.
 
-Everything is written under `HKCU\Software\Classes`, every entry is tracked in an
-install **manifest**, so removal is exact and leaves **no orphans**.
+Everything is written under `HKCU\Software\Classes` and recorded in a list, so
+**Uninstall-All** removes exactly what the tool added.
 
 > On Windows 11 the *modern* (top) context menu does not show classic `shell`
 > registry entries — they live under **"Show more options"** (Shift+F10).
@@ -35,6 +35,11 @@ install **manifest**, so removal is exact and leaves **no orphans**.
 - **Classic ⇄ Modern menu toggle** (Windows 10 / Windows 11 style).
 - **Install manifest + Uninstall-All** — removes exactly what this tool created.
 - **JSON presets**, **Export/Import** (`.reg`), **Backup**, **Dry-run**, and **logging**.
+
+## Install
+
+[Download the ZIP](https://github.com/muhammetalisongur/win11-context-menu-tweaker/archive/refs/heads/main.zip)
+and unpack it. The tool keeps its log and backups in the same folder.
 
 ## Usage
 
@@ -74,14 +79,14 @@ Uninstall-All
 | `presets.json` | Declarative setups (`dev`, `minimal`) |
 | `custom-commands.json` | Your own context-menu entries (with `{P}` path token) |
 
-## Notes
+## What it changes
 
-- **No admin** for normal use. The only exception is removing the *official*
-  Visual Studio entry (lives in HKLM) — the tool offers to relaunch elevated.
-- Adding the **New** templates and toggling the **Classic/Modern** menu restart
-  Explorer (open windows briefly close and reopen — this is expected).
-- All write/delete operations are logged to `ContextMenuManager.log`.
+- Only your own user account. Removing the *official* Visual Studio entry is the one
+  exception: it is stored for all users, so the tool offers to restart as administrator.
+- Adding the **New** templates and switching between the **classic and modern** menu restart
+  Explorer, which closes open folder windows.
+- Every change is written to `ContextMenuManager.log`.
 
 ## License
 
-MIT
+[MIT](LICENSE)
